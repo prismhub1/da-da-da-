@@ -1,0 +1,522 @@
+local players = game:GetService("Players")
+local runService = game:GetService("RunService")
+local coreGui = game:GetService("CoreGui")
+local tweenService = game:GetService("TweenService")
+local inputService = game:GetService("UserInputService")
+local localPlayer = players.LocalPlayer
+
+local config = {
+    gkEnabled = true,
+    gsEnabled = true, 
+    minimized = false,
+    diveSpeed = 27, 
+    gsSpeed = 22,   
+    isDiving = false,    
+    isGsDashing = false, 
+    clearPower = 85,
+    boxWidth = 140,  
+    boxDepth = 60,   
+    boxHeight = 32  
+}
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "NamelessHub_V45_Final"
+local success, err = pcall(function() screenGui.Parent = coreGui end)
+if not success then screenGui.Parent = localPlayer:WaitForChild("PlayerGui") end
+
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 180, 0, 145)
+mainFrame.Position = UDim2.new(0.5, -90, 0.5, -72) 
+mainFrame.BackgroundColor3 = Color3.fromRGB(10, 10, 12)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+Instance.new("UIStroke", mainFrame).Color = Color3.fromRGB(0, 170, 255)
+
+local dragging = false
+local dragStart, startPos
+
+mainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function() 
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end 
+        end)
+    end
+end)
+
+inputService.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+local titleLabel = Instance.new("TextLabel", mainFrame)
+titleLabel.Size = UDim2.new(1, -30, 0, 30)
+titleLabel.Position = UDim2.new(0, 10, 0, 0)
+titleLabel.Text = "NAMELESS UNIVERSAL"
+titleLabel.TextColor3 = Color3.new(1, 1, 1)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 12
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.BackgroundTransparency = 1
+
+local minBtn = Instance.new("TextButton", mainFrame)
+minBtn.Size = UDim2.new(0, 25, 0, 25)
+minBtn.Position = UDim2.new(1, -30, 0, 2)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.BackgroundTransparency = 1
+minBtn.TextSize = 20
+
+local contentFrame = Instance.new("Frame", mainFrame)
+contentFrame.Size = UDim2.new(1, 0, 1, -30)
+contentFrame.Position = UDim2.new(0, 0, 0, 30)
+contentFrame.BackgroundTransparency = 1
+
+local gkToggle = Instance.new("TextButton", contentFrame)
+gkToggle.Size = UDim2.new(0.9, 0, 0, 45)
+gkToggle.Position = UDim2.new(0.05, 0, 0.05, 0)
+gkToggle.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+gkToggle.Text = "AUTO GK: ON"
+gkToggle.TextColor3 = Color3.fromRGB(0, 255, 150)
+gkToggle.Font = Enum.Font.GothamBold
+Instance.new("UICorner", gkToggle)
+
+local gsToggle = Instance.new("TextButton", contentFrame)
+gsToggle.Size = UDim2.new(0.9, 0, 0, 45)
+gsToggle.Position = UDim2.new(0.05, 0, 0.5, 0)
+gsToggle.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+gsToggle.Text = "AUTO GS: ON"
+gsToggle.TextColor3 = Color3.fromRGB(0, 255, 150)
+gsToggle.Font = Enum.Font.GothamBold
+Instance.new("UICorner", gsToggle)
+
+gkToggle.MouseButton1Click:Connect(function()
+    config.gkEnabled = not config.gkEnabled
+    gkToggle.Text = config.gkEnabled and "AUTO GK: ON" or "AUTO GK: OFF"
+    gkToggle.TextColor3 = config.gkEnabled and Color3.fromRGB(0, 255, 150) or Color3.fromRGB(255, 80, 80)
+end)
+
+gsToggle.MouseButton1Click:Connect(function()
+    config.gsEnabled = not config.gsEnabled
+    gsToggle.Text = config.gsEnabled and "AUTO GS: ON" or "AUTO GS: OFF"
+    gsToggle.TextColor3 = config.gsEnabled and Color3.fromRGB(0, 255, 150) or Color3.fromRGB(255, 80, 80)
+end)
+
+minBtn.MouseButton1Click:Connect(function()
+    config.minimized = not config.minimized
+    minBtn.Text = config.minimized and "+" or "-"
+    tweenService:Create(mainFrame, TweenInfo.new(0.3), {Size = config.minimized and UDim2.new(0, 180, 0, 32) or UDim2.new(0, 180, 0, 145)}):Play()
+    contentFrame.Visible = not config.minimized
+end)
+
+local function getBall()
+    local field = workspace:FindFirstChild("FootballField")
+    return field and (field:FindFirstChild("SoccerBall") or field:FindFirstChild("Ball")) or workspace:FindFirstChild("Ball")
+end
+
+local function getDefendingGoalCenter()
+    local field = workspace:FindFirstChild("FootballField")
+    local targets = field and (field:FindFirstChild("Goals") or field) or workspace
+    local closestGoal = nil
+    local minDistance = math.huge
+    
+    if localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        local myPos = localPlayer.Character.HumanoidRootPart.Position
+        for _, obj in pairs(targets:GetDescendants()) do
+            if obj:IsA("BasePart") and (obj.Name:lower():find("goal") or obj.Name:lower():find("net") or obj.Name:lower():find("post")) then
+                local dist = (obj.Position - myPos).Magnitude
+                if dist < minDistance then
+                    minDistance = dist
+                    closestGoal = obj
+                end
+            end
+        end
+    end
+    
+    if not closestGoal and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+        return localPlayer.Character.HumanoidRootPart.Position - Vector3.new(0, 0, 5)
+    end
+    
+    return closestGoal and closestGoal.Position or nil
+end
+
+local function isInsideGKBox(rootPos)
+    local goalCenter = getDefendingGoalCenter()
+    if not goalCenter then return true end 
+    
+    local dx = math.abs(rootPos.X - goalCenter.X)
+    local dz = (rootPos.Z - goalCenter.Z)
+    local dy = rootPos.Y - goalCenter.Y
+    
+    return (dx <= config.boxWidth / 2) and (math.abs(dz) <= config.boxDepth) and (dy <= config.boxHeight)
+end
+
+local lastBallVel = Vector3.new()
+local ballAccel = Vector3.new()
+
+runService.PostSimulation:Connect(function()
+    local ball = getBall()
+    if ball then
+        local currentVel = ball.AssemblyLinearVelocity
+        ballAccel = ballAccel:Lerp(currentVel - lastBallVel, 0.25)
+        lastBallVel = currentVel
+    end
+end)
+
+local function isTrajectoryHeadingToGoal(ballPos, ballVel, goalCenter)
+    if not goalCenter then return true end
+    if ballVel.Magnitude < 3.0 then return false end
+    
+    local directionToGoalLine = (goalCenter.Z - ballPos.Z)
+    if (directionToGoalLine > 0 and ballVel.Z < 0) or (directionToGoalLine < 0 and ballVel.Z > 0) then
+        return false 
+    end
+    
+    local timeToGoalPlane = (goalCenter.Z - ballPos.Z) / ballVel.Z
+    if timeToGoalPlane < 0 or timeToGoalPlane > 3.0 then return false end
+    
+    local dist = (goalCenter - ballPos).Magnitude
+    local useAccel = (dist > 25) and ballAccel or Vector3.new()
+    
+    local predictedCrossX = ballPos.X + (ballVel.X * timeToGoalPlane) + (0.5 * useAccel.X * timeToGoalPlane^2)
+    local predictedCrossY = ballPos.Y + (ballVel.Y * timeToGoalPlane) - (0.5 * workspace.Gravity * timeToGoalPlane^2)
+    
+    local goalWidthLimit = (config.boxWidth * 0.70) 
+    return (math.abs(predictedCrossX - goalCenter.X) <= goalWidthLimit) and (predictedCrossY >= -3 and predictedCrossY <= 20)
+end
+
+local function getGKIntersection(ball, root, goalCenter)
+    local ballPos = ball.Position
+    local ballVel = ball.AssemblyLinearVelocity
+    local rootPos = root.Position
+    
+    if ballVel.Magnitude < 3.0 then return nil, 0 end 
+    if not isTrajectoryHeadingToGoal(ballPos, ballVel, goalCenter) then return nil, 0 end
+    
+    local pathVector = (rootPos - ballPos)
+    local time = pathVector.Magnitude / ballVel.Magnitude
+    if time < 0 or time > 2.0 then return nil, 0 end 
+    
+    local dist = pathVector.Magnitude
+    local useAccel = (dist > 25) and ballAccel or Vector3.new()
+    
+    local point = ballPos + (ballVel * time) + (0.5 * useAccel * time^2) - Vector3.new(0, 0.5 * workspace.Gravity * time^2, 0)
+    local horizontalDist = (Vector3.new(point.X, 0, point.Z) - Vector3.new(rootPos.X, 0, rootPos.Z)).Magnitude
+    local heightDelta = point.Y - rootPos.Y
+    
+    if horizontalDist <= 45 and heightDelta >= 0.2 and heightDelta <= 20 then
+        return point, time
+    end
+    return nil, 0
+end
+
+local function getGSIntersection(ball, root, goalCenter)
+    local ballPos = ball.Position
+    local ballVel = ball.AssemblyLinearVelocity
+    local rootPos = root.Position
+    
+    if ballVel.Magnitude < 2.0 then return nil end 
+    if not isTrajectoryHeadingToGoal(ballPos, ballVel, goalCenter) then
+        local directDist = (rootPos - ballPos).Magnitude
+        if directDist > 30 then return nil end 
+    end
+    
+    local pathVector = (rootPos - ballPos)
+    local time = pathVector.Magnitude / ballVel.Magnitude
+    if time < 0 or time > 2.0 then return nil end 
+    
+    local dist = pathVector.Magnitude
+    local useAccel = (dist > 25) and ballAccel or Vector3.new()
+    
+    local point = ballPos + (ballVel * time) + (0.5 * useAccel * time^2) - Vector3.new(0, 0.5 * workspace.Gravity * time^2, 0)
+    local horizontalDist = (Vector3.new(point.X, 0, point.Z) - Vector3.new(rootPos.X, 0, rootPos.Z)).Magnitude
+    local heightDelta = point.Y - rootPos.Y
+    
+    if horizontalDist <= 42 and heightDelta >= -4.0 and heightDelta <= 6.0 then
+        return point
+    end
+    return nil
+end
+
+local function getInterceptVector(point, root, topCheck, isPenaltyMode)
+    if topCheck then
+        return Vector3.new(0, 1, 0)
+    end
+    local rootPos = root.Position
+    local flatPoint = Vector3.new(point.X, rootPos.Y, point.Z)
+    local diff = (flatPoint - rootPos)
+    
+    if diff.Magnitude < 0.01 then
+        return Vector3.new(0, 0, 0)
+    end
+    
+    local dir = diff.Unit
+    if isPenaltyMode then
+        local goalCenter = getDefendingGoalCenter()
+        if goalCenter then
+            local vectorToGoal = (goalCenter - rootPos).Unit
+            local lateralRight = Vector3.new(-vectorToGoal.Z, 0, vectorToGoal.X).Unit
+            local dot = dir:Dot(lateralRight)
+            return lateralRight * dot
+        end
+    end
+    
+    return dir
+end
+
+local function kickBall(ball, root)
+    local targetDir = (root.CFrame.LookVector * 0.7 + Vector3.new(0, 0.4, 0)).Unit
+    pcall(function()
+        ball.CanCollide = true
+        ball.AssemblyLinearVelocity = targetDir * config.clearPower
+        ball.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+    end)
+    
+    local currentTool = localPlayer.Character and localPlayer.Character:FindFirstChildOfClass("Tool")
+    if currentTool and currentTool:FindFirstChild("RemoteEvent") then
+        currentTool.RemoteEvent:FireServer(ball, targetDir * config.clearPower)
+    elseif game:GetService("ReplicatedStorage"):FindFirstChild("Remotes") and game:GetService("ReplicatedStorage").Remotes:FindFirstChild("Kick") then
+        game:GetService("ReplicatedStorage").Remotes.Kick:FireServer(ball, targetDir * config.clearPower)
+    end
+end
+
+local function setupCharacter(character)
+    local humanoid = character:WaitForChild("Humanoid")
+    local rootPart = character:WaitForChild("HumanoidRootPart")
+    
+    local function processGoalkeeping()
+        if not config.gkEnabled or config.isDiving or config.isGsDashing then return end
+        
+        local goalCenter = getDefendingGoalCenter()
+        local ball = getBall()
+        if not ball then return end
+        
+        local headingToGoal = isTrajectoryHeadingToGoal(ball.Position, ball.AssemblyLinearVelocity, goalCenter)
+        if not headingToGoal then return end
+        
+        local directDist = (rootPart.Position - ball.Position).Magnitude
+        
+        if directDist < 14 then return end 
+        
+        local ballHeadingToMe = ball.AssemblyLinearVelocity.Unit:Dot((rootPart.Position - ball.Position).Unit) > 0.45
+        local isCloseShot = (directDist <= 40) or (directDist <= 65 and ballHeadingToMe and ball.AssemblyLinearVelocity.Magnitude > 22)
+        
+        if not isCloseShot and not isInsideGKBox(rootPart.Position) then return end
+        
+        local intersectPoint, timeToArrival = getGKIntersection(ball, rootPart, goalCenter)
+        if not intersectPoint then return end
+        
+        local localPoint = rootPart.CFrame:PointToObjectSpace(intersectPoint)
+        local heightDelta = intersectPoint.Y - rootPart.Position.Y
+        
+        local isHighShot = (heightDelta >= 4.8 and heightDelta <= 19) and (ball.AssemblyLinearVelocity.Y > 2)
+        local isPenaltyMode = (directDist < 26)
+        
+        local safeVelocity = math.clamp(ball.AssemblyLinearVelocity.Magnitude, 1, 55)
+        local arrivalThreshold = math.clamp((directDist / safeVelocity) * 0.82, 0.15, 0.35)
+        if isPenaltyMode then
+            arrivalThreshold = arrivalThreshold * 0.7
+        end
+        
+        local shouldPrejump = false
+        if isCloseShot then
+            shouldPrejump = isHighShot and (ball.AssemblyLinearVelocity.Magnitude > 12)
+        else
+            shouldPrejump = (timeToArrival <= arrivalThreshold and isHighShot)
+        end
+        
+        if shouldPrejump and humanoid:GetState() ~= Enum.HumanoidStateType.Jumping and humanoid.FloorMaterial ~= Enum.Material.Air then
+            humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            local upVelocity = isPenaltyMode and 12.0 or 18.5
+            rootPart.AssemblyLinearVelocity = Vector3.new(rootPart.AssemblyLinearVelocity.X, upVelocity, rootPart.AssemblyLinearVelocity.Z)
+        end
+        
+        local isMidAir = (humanoid:GetState() == Enum.HumanoidStateType.Jumping or humanoid:GetState() == Enum.HumanoidStateType.FreeFall or humanoid.FloorMaterial == Enum.Material.Air)
+        
+        if (isMidAir or shouldPrejump or isCloseShot) and not config.isDiving then
+            local topCheck = math.abs(localPoint.X) <= 5.0 and localPoint.Y > 2.8
+            config.isDiving = true
+            
+            local executionSpeed = config.diveSpeed
+            if isPenaltyMode then
+                executionSpeed = math.clamp(directDist * 1.05, 12, config.diveSpeed)
+            end
+            
+            local moveVector = getInterceptVector(intersectPoint, rootPart, topCheck, isPenaltyMode)
+            local bv = Instance.new("BodyVelocity")
+            bv.Name = "GK_StealthDive"
+            bv.MaxForce = Vector3.new(160000, 0, 160000) 
+            bv.Velocity = Vector3.new(moveVector.X * executionSpeed, 0, moveVector.Z * executionSpeed)
+            bv.Parent = rootPart
+            
+            local loopConnection
+            local creationTime = tick()
+            local smoothVector = moveVector
+            
+            loopConnection = runService.Heartbeat:Connect(function()
+                local activeBall = getBall()
+                local now = tick()
+                
+                local elapsed = (now - creationTime)
+                if not activeBall or elapsed > 0.45 or not config.isDiving then
+                    if elapsed > 0.22 or not activeBall then
+                        config.isDiving = false
+                        if bv then
+                            for i = 1, 5 do
+                                if bv and bv.Parent then
+                                    bv.Velocity = bv.Velocity * 0.42
+                                    task.wait(0.01)
+                                end
+                            end
+                            if bv then bv:Destroy() end
+                        end
+                        loopConnection:Disconnect()
+                        return
+                    end
+                end
+                
+                local liveIntersect, _ = getGKIntersection(activeBall, rootPart, goalCenter)
+                if not liveIntersect then
+                    liveIntersect = activeBall.Position + (activeBall.AssemblyLinearVelocity * 0.12)
+                end
+                
+                if liveIntersect and bv and bv.Parent and elapsed > 0.15 then
+                    local realDir = getInterceptVector(liveIntersect, rootPart, topCheck, isPenaltyMode)
+                    smoothVector = smoothVector:Lerp(realDir, 0.35) 
+                    bv.Velocity = Vector3.new(smoothVector.X * executionSpeed, 0, smoothVector.Z * executionSpeed)
+                end
+                
+                local playerPos = rootPart.Position
+                local ballPos = activeBall.Position
+                local cylinderDist = Vector2.new(playerPos.X - ballPos.X, playerPos.Z - ballPos.Z).Magnitude
+                local verticalDist = ballPos.Y - playerPos.Y
+                
+                local touchDistance = isPenaltyMode and 14.5 or 12.5
+                if (cylinderDist <= touchDistance and verticalDist >= -4.5 and verticalDist <= 19) or (playerPos - ballPos).Magnitude < touchDistance then
+                    kickBall(activeBall, rootPart)
+                    config.isDiving = false
+                    if bv then bv:Destroy() end
+                    loopConnection:Disconnect()
+                end
+            end)
+        end
+    end
+
+    local function handleGroundShot()
+        if not config.gkEnabled or not config.gsEnabled or config.isGsDashing or config.isDiving then return end
+        
+        local ball = getBall()
+        if not ball then return end
+        
+        local goalCenter = getDefendingGoalCenter()
+        local headingToGoal = isTrajectoryHeadingToGoal(ball.Position, ball.AssemblyLinearVelocity, goalCenter)
+        if not headingToGoal then return end
+        
+        local directDist = (rootPart.Position - ball.Position).Magnitude
+        local ballHeadingToMe = ball.AssemblyLinearVelocity.Unit:Dot((rootPart.Position - ball.Position).Unit) > 0.45
+        local isCloseShot = (directDist <= 40) or (directDist <= 65 and ballHeadingToMe and ball.AssemblyLinearVelocity.Magnitude > 22)
+        
+        if not isCloseShot and not isInsideGKBox(rootPart.Position) then return end
+        
+        local intersectPoint = getGSIntersection(ball, rootPart, goalCenter)
+        if not intersectPoint then return end
+        
+        local localPoint = rootPart.CFrame:PointToObjectSpace(intersectPoint)
+        local isFloorHit = (intersectPoint.Y - rootPart.Position.Y) <= 2.5 
+        local timeToHit = directDist / math.max(ball.AssemblyLinearVelocity.Magnitude, 1)
+        local predHeight = ball.Position.Y + (ball.AssemblyLinearVelocity.Y * timeToHit) - (0.5 * workspace.Gravity * timeToHit^2)
+        local isLowBall = (predHeight - rootPart.Position.Y) <= 3.8
+        
+        if (isFloorHit or isLowBall or directDist < 12) and math.abs(localPoint.X) > 0.5 then
+            config.isGsDashing = true
+            
+            local activeSpeed = config.gsSpeed
+            if directDist < 25 then
+                activeSpeed = math.clamp(directDist * 1.1, 12, config.gsSpeed)
+            elseif math.abs(ball.AssemblyLinearVelocity.X) > activeSpeed then
+                activeSpeed = math.clamp(math.abs(ball.AssemblyLinearVelocity.X) * 1.02, config.gsSpeed, config.diveSpeed)
+            end
+            
+            local moveVector = getInterceptVector(intersectPoint, rootPart, false, (directDist < 26))
+            local bv = Instance.new("BodyVelocity")
+            bv.Name = "GS_StealthDash"
+            bv.MaxForce = Vector3.new(140000, 0, 140000) 
+            bv.Velocity = Vector3.new(moveVector.X * activeSpeed, 0, moveVector.Z * activeSpeed)
+            bv.Parent = rootPart
+            
+            local loopConnection
+            local creationTime = tick()
+            local smoothVector = moveVector
+            
+            loopConnection = runService.Heartbeat:Connect(function()
+                local activeBall = getBall()
+                local now = tick()
+                
+                local elapsed = (now - creationTime)
+                if not activeBall or not config.isGsDashing or elapsed > 0.42 then
+                    if elapsed > 0.18 or not activeBall then
+                        config.isGsDashing = false
+                        if bv then
+                            for i = 1, 4 do
+                                if bv and bv.Parent then
+                                    bv.Velocity = bv.Velocity * 0.45
+                                    task.wait(0.01)
+                                end
+                            end
+                            if bv then bv:Destroy() end
+                        end
+                        loopConnection:Disconnect()
+                        return
+                    end
+                end
+                
+                local liveIntersect = getGSIntersection(activeBall, rootPart, goalCenter)
+                if not liveIntersect then
+                    liveIntersect = activeBall.Position + (activeBall.AssemblyLinearVelocity * 0.10)
+                end
+                
+                if elapsed > 0.12 then
+                    local realDir = getInterceptVector(liveIntersect, rootPart, false, (directDist < 26))
+                    smoothVector = smoothVector:Lerp(realDir, 0.35)
+                end
+                
+                if bv and bv.Parent then
+                    bv.Velocity = Vector3.new(smoothVector.X * activeSpeed, 0, smoothVector.Z * activeSpeed)
+                end
+                
+                local touchDistance = (directDist < 25) and 12.5 or 10.5
+                if (rootPart.Position - activeBall.Position).Magnitude < touchDistance then
+                    kickBall(activeBall, rootPart)
+                    config.isGsDashing = false
+                    if bv then bv:Destroy() end
+                    loopConnection:Disconnect()
+                end
+            end)
+        end
+    end
+
+    local gsConnection = runService.Heartbeat:Connect(handleGroundShot)
+    local gkConnection = runService.Heartbeat:Connect(processGoalkeeping)
+    
+    humanoid.StateChanged:Connect(function(oldState, newState)
+        if (newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Running) and not config.isDiving and not config.isGsDashing then
+            config.isDiving = false
+            config.isGsDashing = false
+            local existingBv = rootPart:FindFirstChild("GK_StealthDive") or rootPart:FindFirstChild("GS_StealthDash")
+            if existingBv then existingBv:Destroy() end
+        end
+    end)
+
+    character.Destroying:Connect(function()
+        if gsConnection then gsConnection:Disconnect() end
+        if gkConnection then gkConnection:Disconnect() end
+    end)
+end
+
+if localPlayer.Character then setupCharacter(localPlayer.Character) end
+localPlayer.CharacterAdded:Connect(setupCharacter)
